@@ -100,6 +100,12 @@ try {
       })),
     })
   ).words;
+  await api("/api/words", {
+    words: ["Topic A", "Topic B"].map(group => ({
+      program, subject: "Physics", term: group, translation: "物理" + group,
+      sentence: "Use " + group, sentenceZh: "物理" + group, groups: [group],
+    })),
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -118,6 +124,24 @@ try {
     ["Physics", subject],
   );
   await page.locator("[name=subject]").selectOption(subject);
+  await page.locator("[name=combineSubjects]").check();
+  const maths = page.locator(".task-scope-card").filter({ hasText: "工科数学" });
+  const physics = page.locator(".task-scope-card").filter({ hasText: "物理" });
+  await maths.locator('[data-action="range-all"]').click();
+  await maths.locator('[data-action="range-toggle"]').nth(1).click();
+  assert.match(await maths.innerText(), /可用 8 词/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await physics.locator("input").check();
+  await physics.locator('[data-action="range-all"]').click();
+  assert.equal(await page.locator("#task-words input:checked").count(), 10);
+  await physics.locator('[data-action="range-clear"]').click();
+  assert.ok(await page.locator('[form="task-form"][type="submit"]').isDisabled());
+  await physics.getByRole("button", {name: "Topic B"}).click();
+  assert.match(await page.locator("#task-title-preview").innerText(), /W05、W07.*Topic B/);
+  assert.equal(await page.locator("#task-words input:checked").count(), 9);
+  assert.ok(await maths.evaluate(e => e.scrollWidth <= e.clientWidth));
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.locator("[name=combineSubjects]").uncheck();
   await page.locator("[name=opensAt]").fill("2027-01-06T13:00");
   await page.locator("[name=opensAt]").dispatchEvent("change");
   await page.locator("[name=closesAt]").fill("2027-01-06T14:00");
@@ -157,9 +181,10 @@ try {
   );
   await page.getByRole("button", { name: "完成", exact: true }).click();
   await page.locator(".nav [data-view=tasks]").click();
-  await page.getByRole("button", { name: "全部展开", exact: true }).click();
+  await page.locator("[data-action=tasks-class]").filter({ hasText: cls.name }).click();
+  await page.locator(`[data-action=tasks-subject][data-key="${subject}"]`).click();
   assert.equal(await page.locator(".task-table-row:visible").count(), 3);
-  await page.getByRole("button", { name: "全部收起", exact: true }).click();
+  await page.locator("[data-action=tasks-back]").click();
   assert.equal(await page.locator(".task-table-row:visible").count(), 0);
   const active = (
     await api("/api/tasks", {
@@ -208,15 +233,15 @@ try {
   await page.locator("[data-board-charts]>summary").click();
   await page.locator("[data-grade=program]").selectOption(program);
   await page.locator("[data-grade=subject]").selectOption(subject);
-  await page.locator('[data-action=grade-group][data-group="Week 05"]').click();
+  await page.locator("[data-grade=group]").selectOption("Week 05");
   assert.equal(
     await page.locator("[data-grade=group]").inputValue(),
     "Week 05",
   );
-  await page.locator("[data-action=grade-band][data-band=low]").click();
-  assert.equal(await page.locator("[data-action=grade-student]").count(), 2);
-  await page.locator("[data-action=grade-student]").first().click();
-  await page.getByRole("heading", { name: /隔离甲 · 考试记录/ }).waitFor();
+  await page.locator("[data-action=grade-band][data-key=low]").click();
+  assert.equal(await page.locator(".report-student-card").count(), 1);
+  await page.locator(".report-student-card").first().click();
+  await page.getByRole("heading", { name: /学生学习画像/ }).waitFor();
   await page.locator("[data-action=result-detail]").click();
   await page.getByRole("heading", { name: /隔离甲 · 50 分/ }).waitFor();
   await page.locator("[data-action=close-modal]").first().click();
@@ -227,7 +252,7 @@ try {
   });
   assert.deepEqual(errors, []);
   console.log(
-    "PASS isolated browser: class courses, calendar holidays W05→W07, automatic titles, batch publish, collapse, weekly grades, score bands, student and answer drilldown.",
+    "PASS isolated browser: class courses, calendar holidays W05→W07, automatic titles, batch publish, subject navigation, weekly grades, score bands, student and answer drilldown.",
   );
 } finally {
   await browser?.close();

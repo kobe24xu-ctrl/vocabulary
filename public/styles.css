@@ -5148,7 +5148,13 @@ input[type="radio"] {
   overflow: auto;
   padding: 3px;
 }
-.task-scope-groups label {
+.task-range-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.task-scope-card, #task-title-preview { overflow-wrap: anywhere; min-width: 0; }
+.task-scope-groups button {
+  background: transparent;
+  font-family: inherit;
+  min-height: 42px;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -5158,11 +5164,11 @@ input[type="radio"] {
   cursor: pointer;
   color: var(--ink);
 }
-.task-scope-groups label:has(input:checked) {
+.task-scope-groups button[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-ink);
 }
-.task-scope-groups label:hover {
+.task-scope-groups button:hover {
   border-color: var(--accent-ink);
 }
 .task-scope-card > p {

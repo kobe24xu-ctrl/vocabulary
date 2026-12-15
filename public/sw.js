@@ -1,4 +1,4 @@
-const CACHE = "lexiclass-shell-v38";
+const CACHE = "lexiclass-shell-v39";
 const SHELL = [
   "/",
   "/styles.css",

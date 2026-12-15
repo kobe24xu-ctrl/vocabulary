@@ -5,7 +5,7 @@ import {
   vocabularyExportFilename,
   VOCABULARY_XLSX_TYPE,
 } from "./vocabulary-export.js";
-import { MIXED_SUBJECT, taskSubjects, scopedTaskTitle } from "./task-scopes.js";
+import { MIXED_SUBJECT, taskSubjects, uniqueTaskWords, scopedTaskTitle } from "./task-scopes.js";
 import {
   assessmentRows,
   gradeMetrics,
@@ -2217,7 +2217,7 @@ function taskScopeWords(scopes, cls) {
       )
       .map((w) => ({ ...w, subject: scope.subject })),
   );
-  return [...new Map(words.map((w) => [w.id, w])).values()];
+  return uniqueTaskWords(words);
 }
 function renderCombinedScopes() {
   const form = $("#task-form"),
@@ -2236,7 +2236,22 @@ function renderCombinedScopes() {
         const groups = [...new Set(bank.flatMap((w) => w.groups || []))].sort(
           (a, b) => a.localeCompare(b, "en", { numeric: true }),
         );
-        return `<section class="task-scope-card ${selected ? "selected" : ""}"><label class="check-item task-scope-heading"><input type="checkbox" name="taskSubjects" value="${esc(subject)}" data-change="task-scope-subject" ${selected ? "checked" : ""} ${!bank.length ? "disabled" : ""}>${icon(subjectIcon(subject))}<strong>${esc(course.title || nameSubject(subject))}</strong><small>${bank.length}词</small></label>${selected ? `<div class="task-scope-groups" role="group" aria-label="${esc(nameSubject(subject))}考察范围">${["all", ...groups].map((g) => `<label><input type="checkbox" data-change="task-scope-group" data-subject="${esc(subject)}" value="${esc(g)}" ${state.taskScopes[subject].includes(g) ? "checked" : ""}><span>${esc(g === "all" ? "全部范围" : libraryGroupLabel(g))}</span></label>`).join("")}</div><p>可多选；本科目已选 ${state.taskScopes[subject].length} 个范围。</p>` : ""}</section>`;
+        const chosen = state.taskScopes[subject] || [];
+        const all = chosen.includes("all");
+        const available = uniqueTaskWords(bank.filter(w =>
+          all || w.groups?.some(g => chosen.includes(g))));
+        const range = all ? "全部范围" : chosen.join("、") || "未选择";
+        const controls = selected ? `
+          <div class="task-range-actions">
+            <button type="button" class="btn btn-light" data-action="range-all">全选</button>
+            <button type="button" class="btn btn-quiet" data-action="range-clear">取消全选</button>
+          </div>
+          <div class="task-scope-groups" role="group" aria-label="${esc(nameSubject(subject))}考察范围">
+            ${groups.map(g => `<button type="button" data-action="range-toggle" value="${esc(g)}"
+              aria-pressed="${all || chosen.includes(g)}">${esc(libraryGroupLabel(g))}</button>`).join("")}
+          </div>
+          <p aria-live="polite">已选：${esc(range)} · 可用 ${available.length} 词</p>` : "";
+        return `<section class="task-scope-card ${selected ? "selected" : ""}"><label class="check-item task-scope-heading"><input type="checkbox" name="taskSubjects" value="${esc(subject)}" data-change="task-scope-subject" ${selected ? "checked" : ""} ${!bank.length ? "disabled" : ""}>${icon(subjectIcon(subject))}<strong>${esc(course.title || nameSubject(subject))}</strong><small>${bank.length}词</small></label>${controls}</section>`;
       })
       .join("") || '<p class="muted">先选班级，再勾选要考察的科目。</p>';
 }
@@ -2256,7 +2271,7 @@ function syncTaskScopeMode() {
     form.elements.subject.value
   )
     state.taskScopes[form.elements.subject.value] = [
-      form.elements.wordGroup.value || "all",
+      ...(form.elements.wordGroup.value && form.elements.wordGroup.value !== "all" ? [form.elements.wordGroup.value] : []),
     ];
   renderCombinedScopes();
   $("#task-candidate-details").open = !mixed;
@@ -2284,7 +2299,7 @@ function createTask() {
   modal(
     "发布场景听写",
     "先选班级、该班课程和考试周次；默认全班参加，可取消勾选个别人。",
-    `<form id="task-form"><div class="form-grid"><div class="full auto-task-title"><span>自动生成听写名称</span><strong id="task-title-preview">选择班级、科目与周次后生成</strong></div><label class="form-field full"><span>选择班级</span><select name="classId" data-change="task-class" required>${option("", "请选择班级", initialClass)}${state.classes.map((c) => option(c.id, `${c.name} · ${programShort(c.program)}`, initialClass)).join("")}</select></label><label class="check-item full"><input type="checkbox" name="combineSubjects" data-change="task-scope-mode">多科目混合听写 <small>每门科目可分别选择多个周次 / Topic</small></label><div id="task-combined-scopes" class="full" hidden></div><div id="task-single-scope" class="full task-single-scope"><label class="form-field full"><span>该班科目</span><select name="subject" data-change="task-words" required disabled><option value="">请先选择班级</option></select></label><label class="form-field full"><span>考试周次 / Topic / 单元</span><select name="wordGroup" data-change="task-words" disabled></select><small>先选课程，再选择本次考察范围；每份任务最多 100 个词汇。</small></label></div><label class="form-field full"><span>随机考察词数（每场总计）</span><input name="wordCount" type="number" min="1" max="100" value="50" required data-change="task-count"><small id="task-count-meta">从所选科目与分组合并后的候选词池随机抽取，每场最多100词。</small></label><label class="form-field"><span>题型</span><select name="questionType" required><option value="fill">填空题 · 手动输入答案</option><option value="choice">选择题 · 五选一（A–E）</option></select></label><label class="form-field"><span>翻译方向</span><select name="mode">${[
+    `<form id="task-form"><div class="form-grid"><div class="full auto-task-title"><span>自动生成听写名称</span><strong id="task-title-preview">选择班级、科目与周次后生成</strong></div><label class="form-field full"><span>选择班级</span><select name="classId" data-change="task-class" required>${option("", "请选择班级", initialClass)}${state.classes.map((c) => option(c.id, `${c.name} · ${programShort(c.program)}`, initialClass)).join("")}</select></label><label class="check-item full"><input type="checkbox" name="combineSubjects" data-change="task-scope-mode">多科目混合听写 / 单科多周 <small>每门科目可分别选择多个周次 / Topic</small></label><div id="task-combined-scopes" class="full" hidden></div><div id="task-single-scope" class="full task-single-scope"><label class="form-field full"><span>该班科目</span><select name="subject" data-change="task-words" required disabled><option value="">请先选择班级</option></select></label><label class="form-field full"><span>考试周次 / Topic / 单元</span><select name="wordGroup" data-change="task-words" disabled></select><small>先选课程，再选择本次考察范围；每份任务最多 100 个词汇。</small></label></div><label class="form-field full"><span>随机考察词数（每场总计）</span><input name="wordCount" type="number" min="1" max="100" value="50" required data-change="task-count"><small id="task-count-meta">从所选科目与分组合并后的候选词池随机抽取，每场最多100词。</small></label><label class="form-field"><span>题型</span><select name="questionType" required><option value="fill">填空题 · 手动输入答案</option><option value="choice">选择题 · 五选一（A–E）</option></select></label><label class="form-field"><span>翻译方向</span><select name="mode">${[
       ["mixed", "双向翻译 · 英中交替"],
       ["en-zh", "英译中 · 理解中文含义"],
       ["zh-en", "中译英 · 掌握英文词汇"],
@@ -2878,6 +2893,24 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   const action = b.dataset.action;
   try {
+    if (["range-toggle", "range-all", "range-clear"].includes(action)) {
+      const card = b.closest(".task-scope-card");
+      const subject = card.querySelector("input").value;
+      const buttons = [...card.querySelectorAll('[data-action="range-toggle"]')];
+      const scroll = card.querySelector(".task-scope-groups").scrollTop;
+      const index = [...card.querySelectorAll("button")].indexOf(b);
+      state.taskScopes[subject] = action === "range-all" ? ["all"]
+        : action === "range-clear" ? []
+        : buttons.filter(btn => (btn.getAttribute("aria-pressed") === "true") !== (btn === b))
+            .map(btn => btn.value);
+      renderCombinedScopes();
+      taskWords();
+      const next = [...document.querySelectorAll('[name="taskSubjects"]')]
+        .find(input => input.value === subject).closest(".task-scope-card");
+      next.querySelector(".task-scope-groups").scrollTop = scroll;
+      next.querySelectorAll("button")[index].focus({preventScroll: true});
+      return;
+    }
     if (action === "board-class") {
       state.view = "classes";
       state.filter = {
@@ -4080,22 +4113,8 @@ document.addEventListener("change", (e) => {
   }
   if (el.dataset.change === "task-scope-mode") syncTaskScopeMode();
   if (el.dataset.change === "task-scope-subject") {
-    if (el.checked) state.taskScopes[el.value] = ["all"];
+    if (el.checked) state.taskScopes[el.value] = [];
     else delete state.taskScopes[el.value];
-    renderCombinedScopes();
-    taskWords();
-  }
-  if (el.dataset.change === "task-scope-group") {
-    const subject = el.dataset.subject;
-    let groups = [...state.taskScopes[subject]];
-    if (el.value === "all" && el.checked) groups = ["all"];
-    else {
-      groups = groups.filter(
-        (g) => g !== el.value && (!el.checked || g !== "all"),
-      );
-      if (el.checked) groups.push(el.value);
-    }
-    state.taskScopes[subject] = groups;
     renderCombinedScopes();
     taskWords();
   }

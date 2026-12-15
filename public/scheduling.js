@@ -7,17 +7,19 @@ export const beijingISO = (local) => {
     throw new Error("请设置有效的北京时间。");
   return time.toISOString();
 };
-export function automaticTaskTitle(program, subject, group, names = {}) {
-  const week = /^Week\s+(\d+)/i.exec(group || "");
+export function taskGroupLabel(group) {
+  const week = /^Week\s*(\d+)/i.exec(group || "");
   const semester = /^Term\s+(\d+)\s*·\s*Week\s+(\d+)/i.exec(group || "");
-  const label =
-    !group || group === "all"
+  return !group || group === "all"
       ? "综合词汇"
       : semester
         ? `T${semester[1]} W${semester[2].padStart(2, "0")}`
         : week
           ? `W${week[1].padStart(2, "0")}`
           : group.split("｜")[0];
+}
+export function automaticTaskTitle(program, subject, group, names = {}) {
+  const label = taskGroupLabel(group);
   return `${String(program || "").split(" ")[0]} · ${names[subject] || subject} · ${label}`;
 }
 export function planSchedule({

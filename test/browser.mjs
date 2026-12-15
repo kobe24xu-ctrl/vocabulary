@@ -221,16 +221,13 @@ try {
     "opening the exam link does not start the timer",
   );
   await web.getByRole("button", { name: "我已准备好，开始考试" }).click();
-  const webAnswers = [
-    "机会成本",
-    "scarcity",
-    "需求价格弹性",
-    "equilibrium",
-    "不会",
-    "aggregate demand",
-    "通货膨胀",
-    "fiscal policy",
-  ];
+  // The published order is randomized. Use the isolated teacher's word bank.
+  const { words } = await (await page.request.get(`${base}/api/words`)).json();
+  const webAnswers = currentTask.questionScopes.map(({ wordId }, i) => {
+    const word = words.find(w => w.id === wordId);
+    if (word.term === "externality") return "不会";
+    return i % 2 ? word.term : word.translation;
+  });
   for (let i = 0; i < webAnswers.length; i++) {
     await web
       .locator(`[data-action="exam-question"][data-question="${i}"]`)
@@ -246,7 +243,7 @@ try {
   await web.getByRole("button", { name: "继续考试", exact: true }).click();
   assert.equal(
     await web.locator("#exam-form [name=q1]").inputValue(),
-    "机会成本",
+    webAnswers[0],
   );
   await web.getByRole("button", { name: "提交本次听写" }).click();
   await web.getByRole("button", { name: "确认提交", exact: true }).click();
